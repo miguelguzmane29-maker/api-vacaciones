@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — Gestión de Días Libres</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0;
+      padding: 2rem;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      display: grid;
+      gap: 1.5rem;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 1rem;
+    }
+    h1 { margin: 0; font-size: 1.5rem; }
+    .badge {
+      background: #064e3b;
+      color: #6ee7b7;
+      padding: 0.35rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.15rem;
+      margin-bottom: 1rem;
+    }
+    form {
+      display: grid;
+      grid-template-columns: 2fr 1fr 1fr auto;
+      gap: 0.75rem;
+      align-items: end;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    input {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.6rem 0.75rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+    }
+    button {
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      border: none;
+      padding: 0.65rem 1.1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.secondary {
+      background: #334155;
+      color: var(--text);
+      padding: 0.45rem 0.75rem;
+      font-size: 0.85rem;
+    }
+    button.secondary:hover { background: #475569; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 0.5rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 0.85rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+    }
+    th {
+      color: var(--muted);
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .pill {
+      display: inline-block;
+      padding: 0.25rem 0.65rem;
+      border-radius: 6px;
+      font-weight: 600;
+      font-size: 0.9rem;
+      background: rgba(16, 185, 129, 0.15);
+      color: #34d399;
+    }
+    .status {
+      margin-top: 0.75rem;
+      font-size: 0.9rem;
+      color: #6ee7b7;
+      min-height: 1.2rem;
+    }
+    .error { color: #fca5a5; }
+    @media (max-width: 720px) {
+      form { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Dashboard — Control de Vacaciones y Días Libres</h1>
+        <small style="color: var(--muted);">Conectado a API REST + Neon PostgreSQL + n8n</small>
+      </div>
+      <span class="badge">● API Activa (Puerto 3000)</span>
+    </header>
+
+    <!-- 1. Agregar empleados -->
+    <section class="card">
+      <h2>Agregar Empleado</h2>
+      <form id="form-agregar">
+        <label>
+          Correo electrónico
+          <input type="email" id="email" placeholder="empleado@empresa.com" required />
+        </label>
+        <label>
+          Días de vacaciones
+          <input type="number" id="vacation_days" value="12" min="0" required />
+        </label>
+        <label>
+          Días por enfermedad
+          <input type="number" id="sick_days" value="5" min="0" required />
+        </label>
+        <button type="submit">+ Agregar</button>
+      </form>
+      <div id="mensaje" class="status"></div>
+    </section>
+
+    <!-- 2. Consultar días disponibles y Actualizar días -->
+    <section class="card">
+      <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2 style="margin: 0;">Días Disponibles por Empleado</h2>
+        <button class="secondary" onclick="cargarEmpleados()">↻ Actualizar tabla</button>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Correo</th>
+            <th>Vacaciones Disponibles</th>
+            <th>Días Enfermedad</th>
+            <th>Acción rápida (Autorizado)</th>
+          </tr>
+        </thead>
+        <tbody id="tabla-empleados">
+          <tr><td colspan="5" style="color: var(--muted);">Cargando empleados...</td></tr>
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    const API_URL = '/api/dias-libres';
+    const tabla = document.getElementById('tabla-empleados');
+    const mensaje = document.getElementById('mensaje');
+
+    async function cargarEmpleados() {
+      try {
+        const res = await fetch(API_URL);
+        const empleados = await res.json();
+
+        if (!empleados.length) {
+          tabla.innerHTML = '<tr><td colspan="5">No hay empleados registrados.</td></tr>';
+          return;
+        }
+
+        tabla.innerHTML = empleados.map(emp => `
+          <tr>
+            <td>${emp.id}</td>
+            <td>${emp.email}</td>
+            <td><span class="pill">${emp.vacation_days} días</span></td>
+            <td>${emp.sick_days} días</td>
+            <td>
+              <button class="secondary" onclick="restarDia('${emp.email}')">-1 día autorizado</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        tabla.innerHTML = '<tr><td colspan="5" class="error">Error al consultar la API.</td></tr>';
+      }
+    }
+
+    document.getElementById('form-agregar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      mensaje.textContent = '';
+      mensaje.className = 'status';
+
+      const payload = {
+        email: document.getElementById('email').value.trim(),
+        vacation_days: Number(document.getElementById('vacation_days').value),
+        sick_days: Number(document.getElementById('sick_days').value)
+      };
+
+      try {
+        const res = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'No se pudo agregar');
+
+        mensaje.textContent = `Empleado ${data.email} agregado correctamente.`;
+        e.target.reset();
+        document.getElementById('vacation_days').value = 12;
+        document.getElementById('sick_days').value = 5;
+        cargarEmpleados();
+      } catch (err) {
+        mensaje.textContent = err.message;
+        mensaje.classList.add('error');
+      }
+    });
+
+    async function restarDia(email) {
+      try {
+        const res = await fetch(`${API_URL}/${encodeURIComponent(email)}/restar`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ dias: 1 })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Error al descontar');
+        cargarEmpleados();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    cargarEmpleados();
+  </script>
+</body>
+</html>
